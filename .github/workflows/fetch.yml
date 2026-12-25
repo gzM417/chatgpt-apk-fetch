@@ -1,0 +1,39 @@
+name: fetch-chatgpt
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download XAPK
+        run: |
+          set -eux
+          OUT=chatgpt-1.2026.349.xapk
+          rm -f "$OUT"
+          for URL in \
+            'https://d.apkpure.com/b/XAPK/com.openai.chatgpt?versionCode=2634921&nc=arm64-v8a&sv=32' \
+            'https://d.apkpure.com/b/XAPK/com.openai.chatgpt?versionCode=2634921' \
+            'https://d.apkpure.com/b/XAPK/Y29tLm9wZW5haS5jaGF0Z3B0XzI2MzQ5MjFfM2NkY2I4NWY?version=latest'; do
+            echo "Trying $URL"
+            curl -L --retry 3 --retry-all-errors --connect-timeout 30 -A 'Mozilla/5.0 (Linux; Android 12; Pixel 6) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Mobile Safari/537.36' -e 'https://apkpure.com/' -o "$OUT" "$URL" || true
+            ls -l "$OUT" || true
+            if [ -f "$OUT" ] && [ "$(stat -c%s "$OUT")" -gt 100000000 ]; then break; fi
+          done
+          ls -l "$OUT"
+          file "$OUT"
+          sha256sum "$OUT"
+          test "$(stat -c%s "$OUT")" -gt 100000000
+      - name: Create release and upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create chatgpt-1.2026.349 --title 'ChatGPT 1.2026.349 XAPK' --notes 'APKPure XAPK, arm64-v8a, versionCode 2634921' || true
+          gh release upload chatgpt-1.2026.349 chatgpt-1.2026.349.xapk --clobber
